@@ -1,0 +1,256 @@
+{
+  "info": {
+    "name": "Employee Management REST API",
+    "description": "Run the requests in order (or use Collection Runner). Step 1 saves the auth token automatically; 'Create Employee' saves employee_id. Set the username/password collection variables to your superuser first.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:8000" },
+    { "key": "username", "value": "admin" },
+    { "key": "password", "value": "Admin@12345" },
+    { "key": "token", "value": "" },
+    { "key": "employee_id", "value": "" },
+    { "key": "unique_email", "value": "" }
+  ],
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      { "key": "key", "value": "Authorization", "type": "string" },
+      { "key": "value", "value": "Token {{token}}", "type": "string" },
+      { "key": "in", "value": "header", "type": "string" }
+    ]
+  },
+  "item": [
+    {
+      "name": "1. Get Auth Token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Token returned', () => pm.expect(body.token).to.be.a('string'));",
+              "pm.collectionVariables.set('token', body.token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}" },
+        "url": "{{base_url}}/api/auth/token/"
+      }
+    },
+    {
+      "name": "2. Create Employee",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": { "exec": ["pm.collectionVariables.set('unique_email', `ravi.${Date.now()}@example.com`);"] }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.test('Has id', () => pm.expect(body.id).to.be.a('number'));",
+              "pm.collectionVariables.set('employee_id', body.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Ravi Kumar\",\n  \"email\": \"{{unique_email}}\",\n  \"phone_number\": \"+919876543210\",\n  \"department\": \"Engineering\",\n  \"designation\": \"Backend Developer\",\n  \"salary\": \"55000.00\",\n  \"joining_date\": \"2025-06-01\"\n}"
+        },
+        "url": "{{base_url}}/api/employees/"
+      }
+    },
+    {
+      "name": "3. Create Employee - Duplicate Email (400)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 400', () => pm.response.to.have.status(400));",
+              "pm.test('Email error returned', () => pm.expect(pm.response.json().errors).to.have.property('email'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Another Person\",\n  \"email\": \"{{unique_email}}\",\n  \"phone_number\": \"9123456780\",\n  \"department\": \"HR\",\n  \"designation\": \"Recruiter\",\n  \"salary\": \"40000\",\n  \"joining_date\": \"2024-01-15\"\n}"
+        },
+        "url": "{{base_url}}/api/employees/"
+      }
+    },
+    {
+      "name": "4. Create Employee - Missing Fields (400)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 400', () => pm.response.to.have.status(400));",
+              "const errors = pm.response.json().errors;",
+              "pm.test('Required field errors', () => ['email','phone_number','department','designation','salary','joining_date'].forEach(f => pm.expect(errors).to.have.property(f)));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"name\": \"Incomplete Employee\"\n}" },
+        "url": "{{base_url}}/api/employees/"
+      }
+    },
+    {
+      "name": "5. List Employees (paginated)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Paginated response', () => { pm.expect(body).to.have.property('count'); pm.expect(body.results).to.be.an('array'); });"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{base_url}}/api/employees/?page=1" }
+    },
+    {
+      "name": "6. Get Employee by ID",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Correct employee', () => pm.expect(pm.response.json().id).to.eql(Number(pm.collectionVariables.get('employee_id'))));"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{base_url}}/api/employees/{{employee_id}}/" }
+    },
+    {
+      "name": "7. Search Employees",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('At least one match', () => pm.expect(pm.response.json().count).to.be.above(0));"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{base_url}}/api/employees/?search=ravi" }
+    },
+    {
+      "name": "8. Filter by Department and Designation",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const results = pm.response.json().results;",
+              "pm.test('All results match filter', () => results.forEach(e => { pm.expect(e.department.toLowerCase()).to.eql('engineering'); pm.expect(e.designation.toLowerCase()).to.eql('backend developer'); }));"
+            ]
+          }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{base_url}}/api/employees/?department=Engineering&designation=Backend Developer" }
+    },
+    {
+      "name": "9. Update Employee (PUT)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Designation updated', () => pm.expect(pm.response.json().designation).to.eql('Senior Backend Developer'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Ravi Kumar\",\n  \"email\": \"{{unique_email}}\",\n  \"phone_number\": \"+919876543210\",\n  \"department\": \"Engineering\",\n  \"designation\": \"Senior Backend Developer\",\n  \"salary\": \"65000.00\",\n  \"joining_date\": \"2025-06-01\"\n}"
+        },
+        "url": "{{base_url}}/api/employees/{{employee_id}}/"
+      }
+    },
+    {
+      "name": "10. Partial Update Employee (PATCH)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Salary updated', () => pm.expect(pm.response.json().salary).to.eql('70000.00'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"salary\": \"70000.00\"\n}" },
+        "url": "{{base_url}}/api/employees/{{employee_id}}/"
+      }
+    },
+    {
+      "name": "11. Request Without Token (401)",
+      "event": [
+        {
+          "listen": "test",
+          "script": { "exec": ["pm.test('Status 401', () => pm.response.to.have.status(401));"] }
+        }
+      ],
+      "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{base_url}}/api/employees/" }
+    },
+    {
+      "name": "12. Delete Employee",
+      "event": [
+        {
+          "listen": "test",
+          "script": { "exec": ["pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"] }
+        }
+      ],
+      "request": { "method": "DELETE", "url": "{{base_url}}/api/employees/{{employee_id}}/" }
+    },
+    {
+      "name": "13. Get Deleted Employee (404)",
+      "event": [
+        {
+          "listen": "test",
+          "script": { "exec": ["pm.test('Status 404', () => pm.response.to.have.status(404));"] }
+        }
+      ],
+      "request": { "method": "GET", "url": "{{base_url}}/api/employees/{{employee_id}}/" }
+    }
+  ]
+}
